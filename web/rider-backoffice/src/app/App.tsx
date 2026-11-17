@@ -2,23 +2,36 @@
 import { UiTextProvider } from '@pmart/web-ui';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { ReactNode } from 'react';
-import { createBrowserRouter, createMemoryRouter, Link, Navigate, NavLink, Outlet, RouterProvider } from 'react-router';
+import { createBrowserRouter, createMemoryRouter, Link, Navigate, NavLink, Outlet, RouterProvider, useLocation } from 'react-router';
 
 import { env } from '../env';
 import { CasesMenu } from '../features/cases/CasePages';
+import { ControlMenu } from '../features/control/ControlPage';
+import { DashboardMenu } from '../features/dashboard/DashboardPage';
 import { DeliveriesMenu } from '../features/deliveries/DeliveryPages';
+import { EarningsMenu } from '../features/earnings/EarningsPages';
+import { HelpRequestsMenu } from '../features/helpRequests/HelpRequestPages';
 import { PreparingPage } from '../features/menus/PreparingPage';
+import { RestrictionReviewsMenu } from '../features/riders/RestrictionReviewPage';
+import { RidersMenu } from '../features/riders/RiderPages';
 import { LoginCallbackPage, LoginPage } from '../features/session/LoginPage';
 import { SessionPage } from '../features/session/SessionPage';
+import { SignupsMenu } from '../features/signups/SignupPages';
 import { messages as m } from '../shared/messages';
-import { allMenus, hasRiderAppRole, menuPath, navGroups, type MenuItem } from './nav';
+import { allMenus, groupOf, hasRiderAppRole, menuOfPath, menuPath, navGroups, type MenuItem } from './nav';
 import { RequireSession, SessionProvider, useSession } from './SessionContext';
 
+/**
+ * 공통 레이아웃(전체 백오피스로 넓힐 때 그대로 쓰는 틀): 왼쪽 메뉴(묶음 → 메뉴), 위쪽 머리줄(지금 위치 · 운영자 · 역할 · 내 세션),
+ * 본문. 좁은 화면에서는 왼쪽 메뉴가 위로 올라간다.
+ */
 function Layout() {
   const { session } = useSession();
+  const { pathname } = useLocation();
+  const current = menuOfPath(pathname);
   return (
-    <div className="flex min-h-screen bg-base-200">
-      <aside className="w-52 shrink-0 bg-base-100 shadow-sm">
+    <div className="flex min-h-screen flex-col bg-base-200 md:flex-row">
+      <aside className="shrink-0 bg-base-100 shadow-sm md:w-56">
         <div className="p-4">
           <Link to="/" className="text-lg font-bold" aria-label={m.goHome}>
             {m.appTitle}
@@ -26,18 +39,20 @@ function Layout() {
           {env.isMock && <span className="badge badge-outline ml-2">{m.mockBadge}</span>}
         </div>
         <ul className="menu w-full">
-          <li>
-            <NavLink to={session ? '/session' : '/login'}>{session ? m.nav.session : m.nav.login}</NavLink>
-          </li>
+          {!session && (
+            <li>
+              <NavLink to="/login">{m.nav.login}</NavLink>
+            </li>
+          )}
           {session &&
             navGroups.map((g) => (
               <li key={g.key}>
                 <details open>
                   <summary>{m.groups[g.key]}</summary>
                   <ul>
-                    {g.items.map((item) => (
-                      <li key={item.key}>
-                        <NavLink to={menuPath(item.segment)}>{m.menus[item.key]}</NavLink>
+                    {g.items.map((menu) => (
+                      <li key={menu.key}>
+                        <NavLink to={menuPath(menu.segment)}>{m.menus[menu.key]}</NavLink>
                       </li>
                     ))}
                   </ul>
@@ -46,9 +61,29 @@ function Layout() {
             ))}
         </ul>
       </aside>
-      <main className="min-w-0 flex-1 space-y-4 p-6">
-        <Outlet />
-      </main>
+      <div className="flex min-w-0 flex-1 flex-col">
+        {session && (
+          <header className="flex flex-wrap items-center justify-between gap-3 border-b border-base-300 bg-base-100 px-6 py-3">
+            <p className="text-sm opacity-70" data-testid="page-title">
+              {current ? `${m.groups[groupOf(current).key]} › ${m.menus[current.key]}` : m.appTitle}
+            </p>
+            <div className="flex items-center gap-3 text-sm">
+              <span className="font-mono" data-testid="operator">
+                {session.subject}
+              </span>
+              <span className="badge badge-ghost badge-sm" title={m.header.roles}>
+                {session.roles.join(', ')}
+              </span>
+              <NavLink className="link text-xs" to="/session">
+                {m.header.mySession}
+              </NavLink>
+            </div>
+          </header>
+        )}
+        <main className="min-w-0 flex-1 space-y-4 p-4 md:p-6">
+          <Outlet />
+        </main>
+      </div>
     </div>
   );
 }
@@ -69,16 +104,28 @@ function MenuScope({ menu }: { readonly menu: MenuItem }) {
   );
 }
 
-/** 만든 메뉴는 그 화면, 아직이면 "준비 중"(PC 5 — 2026-11-17 접수 건·배송 찾기부터) */
+/** 메뉴 → 화면. 아직 만들지 않은 메뉴는 "준비 중" */
 function MenuPage({ menu }: { readonly menu: MenuItem }) {
   if (!menu.ready) return <PreparingPage menu={menu} />;
   switch (menu.key) {
-    case 'cases':
-      return <CasesMenu />;
+    case 'dashboard':
+      return <DashboardMenu menuKey={menu.key} />;
+    case 'signups':
+      return <SignupsMenu menuKey={menu.key} />;
+    case 'riders':
+      return <RidersMenu menuKey={menu.key} />;
+    case 'restrictionReviews':
+      return <RestrictionReviewsMenu menuKey={menu.key} />;
     case 'deliveries':
       return <DeliveriesMenu />;
-    default:
-      return <PreparingPage menu={menu} />;
+    case 'riderMap':
+      return <ControlMenu menuKey={menu.key} />;
+    case 'helpRequests':
+      return <HelpRequestsMenu menuKey={menu.key} />;
+    case 'cases':
+      return <CasesMenu />;
+    case 'earnings':
+      return <EarningsMenu menuKey={menu.key} />;
   }
 }
 

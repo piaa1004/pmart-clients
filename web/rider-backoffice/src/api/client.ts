@@ -3,9 +3,13 @@ import createClient from 'openapi-fetch';
 import { createPmartFetch, TokenStore, type EmployeeAuthPaths, type PmartFetch } from '@pmart/web-core';
 import { SOURCE_SYSTEM } from './command';
 import { refreshEmployeeTokens } from './employeeAuth';
+import type { paths as BffPaths } from './generated/backoffice-bff';
 import type { paths as CasePaths } from './generated/case';
+import type { paths as CenterPaths } from './generated/center-master';
 import type { paths as DispatchPaths } from './generated/delivery-dispatch';
 import type { paths as ExecutionPaths } from './generated/delivery-execution';
+import type { paths as TrackingPaths } from './generated/delivery-tracking';
+import type { paths as RiderPaths } from './generated/rider';
 
 export { SOURCE_SYSTEM };
 
@@ -26,6 +30,12 @@ export function createApi(pmartFetch: PmartFetch, baseUrl = API_BASE) {
     cases: createClient<CasePaths>(options),
     execution: createClient<ExecutionPaths>(options),
     dispatch: createClient<DispatchPaths>(options),
+    // 라이더(찾기·상세·원문 열람·계정 제한·제한 검토·집계), 관제 위치 목록·배송 도착 예정(tracking), 센터 목록(center-master),
+    // 실시간 배송 현황(bff — 계약 servers.url /api/v1/backoffice)
+    riders: createClient<RiderPaths>(options),
+    tracking: createClient<TrackingPaths>(options),
+    center: createClient<CenterPaths>(options),
+    bff: createClient<BffPaths>({ ...options, baseUrl: `${baseUrl}/backoffice` }),
   };
 }
 

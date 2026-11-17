@@ -1,9 +1,15 @@
-// 메뉴 묶음 — 뼈대(2026-11-17, PC 1)는 자리만 둔다. 이름·순서·기능 목록과 화면은 delivery 영역(PC 5)이 정하고 채운다.
-// 라이더 운영(RIDER_OPS)은 모든 센터를 보는 역할이라 센터 고르기가 없다(MFC 백오피스와 다르다). 화면을 만들면 그 메뉴의 `ready` 를 true 로.
+// 메뉴 구조(라이더 백오피스 — PC 5). 묶음(group) 아래 메뉴(item). 앞으로 전체 백오피스로 넓힐 때(주문·상품·재고·배송 관리)
+// 묶음을 더하기만 하면 되게 둔다 — 묶음마다 `domain` 으로 어느 업무 영역인지 표시한다(지금은 rider·delivery·support 만).
+// 화면을 만들면 그 메뉴의 `ready` 를 true 로. 메뉴 숨김은 편의 — 권한 판정은 서버(API 마다 403).
+// 정해진 것(ADR-0068, 2026-11-17): 기본 백오피스의 라이더 운영 화면을 이 앱으로 옮긴다, 관제는 RIDER_OPS·OPERATOR_ADMIN 만,
+// 운행 중 라이더의 현재 위치만(이동 이력 없음), 10초마다 다시 불러오기.
 import { messages as m } from '../shared/messages';
 
 export type MenuKey = keyof typeof m.menus;
 export type GroupKey = keyof typeof m.groups;
+
+/** 업무 영역 — 전체 백오피스로 넓힐 때 order·product·inventory 등을 더한다 */
+export type Domain = 'rider' | 'delivery' | 'support';
 
 export interface MenuItem {
   readonly key: MenuKey;
@@ -19,46 +25,35 @@ export interface MenuItem {
 
 export interface MenuGroup {
   readonly key: GroupKey;
+  readonly domain: Domain;
   readonly items: readonly MenuItem[];
 }
 
+const item = (key: MenuKey, segment: string, ready = true): MenuItem => ({ key, segment, ready, apiReady: [], apiMissing: [] });
+
 export const navGroups: readonly MenuGroup[] = [
   {
-    key: 'control',
-    items: [
-      {
-        key: 'riderMap',
-        segment: 'control',
-        ready: false,
-        apiReady: ['진행 중 배송·배차·라이더·열린 사건(bff /views/live-delivery)', '배송 한 건 도착 예정(delivery-tracking /deliveries/{id}/eta·stream)'],
-        apiMissing: ['직원용 라이더 위치 목록(delivery-tracking — 아직 없음)', '운행 중 라이더 목록(운행 상태·신규배차·제한 — rider-service, 아직 없음)'],
-      },
-    ],
-  },
-  {
     key: 'riders',
-    items: [
-      {
-        key: 'riders',
-        segment: 'riders',
-        ready: false,
-        apiReady: ['라이더 찾기(ID·전화 완전 일치)·상세(가림)·원문 열람(사유)', '계정 제한 걸기·이력, 제한 검토', '산정 불가 수행료 조정', '라이더 컴플레인'],
-        apiMissing: ['이름·상태로 찾기, 라이더 목록 넘기기'],
-      },
-    ],
+    domain: 'rider',
+    items: [item('dashboard', 'dashboard'), item('signups', 'signups'), item('riders', 'riders'), item('restrictionReviews', 'restriction-reviews')],
   },
-  {
-    key: 'deliveries',
-    items: [{ key: 'deliveries', segment: 'deliveries', ready: true, apiReady: [], apiMissing: [] }],
-  },
-  {
-    key: 'support',
-    items: [{ key: 'cases', segment: 'cases', ready: true, apiReady: [], apiMissing: [] }],
-  },
+  { key: 'deliveries', domain: 'delivery', items: [item('deliveries', 'deliveries')] },
+  { key: 'control', domain: 'rider', items: [item('riderMap', 'control')] },
+  { key: 'support', domain: 'support', items: [item('helpRequests', 'help-requests'), item('cases', 'cases')] },
+  { key: 'settlement', domain: 'rider', items: [item('earnings', 'earnings')] },
 ];
+
 export const allMenus: readonly MenuItem[] = navGroups.flatMap((g) => g.items);
 
 export const menuPath = (segment = allMenus[0]!.segment) => `/${segment}`;
+
+/** 주소의 첫 마디로 지금 메뉴를 찾는다(상단 제목) */
+export const menuOfPath = (pathname: string): MenuItem | undefined => {
+  const first = pathname.split('/').filter(Boolean)[0] ?? '';
+  return allMenus.find((menu) => menu.segment === first);
+};
+
+export const groupOf = (menu: MenuItem): MenuGroup => navGroups.find((g) => g.items.includes(menu))!;
 
 /** 이 앱의 주 역할. 없으면 막지 않고 안내만(판정은 서버, API 마다 403) */
 export const RIDER_APP_ROLES: readonly string[] = ['RIDER_OPS', 'OPERATOR_ADMIN'];

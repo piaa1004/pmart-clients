@@ -12,18 +12,29 @@ export const messages = {
     login: '로그인',
   },
 
-  /** 메뉴 묶음·하위 메뉴(뼈대 — 이름·순서는 PC 5 가 정해도 된다) */
+  /** 메뉴 묶음·하위 메뉴(PC 5 — 2026-11-17 라이더 운영) */
   groups: {
-    control: '관제',
-    riders: '라이더',
+    riders: '라이더 운영',
     deliveries: '배송·배차',
+    control: '관제',
     support: '지원센터',
+    settlement: '정산',
   },
   menus: {
-    riderMap: '라이더 관제',
-    riders: '라이더 찾기',
-    deliveries: '배송 찾기',
+    dashboard: '라이더 대시보드',
+    signups: '가입 승인',
+    riders: '라이더 목록',
+    restrictionReviews: '제한 검토',
+    deliveries: '배송·배차 현황',
+    riderMap: '위치 모니터링',
+    helpRequests: '도움요청',
     cases: '접수 건',
+    earnings: '수행료·정산',
+  },
+
+  header: {
+    roles: '역할',
+    mySession: '내 세션',
   },
 
   /** RIDER_OPS·OPERATOR_ADMIN 이 아닌 역할 — 막지 않고 안내만(판정은 서버, API 마다 403) */
@@ -38,6 +49,29 @@ export const messages = {
 
   none: '—',
   unavailableSources: '불러오지 못한 곳',
+
+  // 공통(shared/ops·SourceStamps — 기본 백오피스에서 옮겨 온 부품이 쓴다)
+  masked: {
+    reveal: '보기',
+    hide: '가리기',
+    note: '응대에 필요할 때만 열어 주세요. 화면 밖으로 옮기지 마세요.',
+  },
+  notInContract: {
+    title: '서버 API 준비 전이에요',
+    body: (br: string) => `이 화면이 쓸 서버 API 가 아직 배포되지 않았어요(${br}). 서버가 준비되면 연결돼요.`,
+    mockNote: (br: string) => `목 데이터(서버 배포 전 — ${br}). 실제 서버 모양과 다를 수 있어요.`,
+  },
+  sources: '원천',
+  freshness: { CURRENT: '최신', STALE: '지연', UNAVAILABLE: '확인 불가' } as const,
+  confidence: { DIRECT: '정본', COPY: '사본', UNKNOWN: '불명' } as const,
+  notSet: '미설정',
+  save: '저장',
+  submit: '제출',
+  search: '조회',
+  more: '더 보기',
+  close: '닫기',
+  reasonLabel: '사유',
+  reasonRequired: '사유를 입력해 주세요',
 
   /** 이름표(서버 값 → 화면 말). 없는 값은 그대로 보인다. */
   names: {
@@ -134,47 +168,6 @@ export const messages = {
   },
 
   /** 배송 찾기(execution 직원용 찾기 + 배차 조회) — 개인정보 없음 */
-  deliveries: {
-    title: '배송 찾기',
-    intro: '주문 ID·라이더 ID(완전 일치)·상태로 배송을 찾아요. 비워 두면 최근 배송부터 보여요.',
-    orderId: '주문 ID',
-    riderId: '라이더 ID',
-    state: '수행 상태',
-    allStates: '모든 상태',
-    type: '종류',
-    allTypes: '모든 종류',
-    sort: '정렬',
-    newest: '최근 것부터',
-    oldest: '오래된 것부터',
-    search: '찾기',
-    reset: '지우기',
-    empty: '조건에 맞는 배송이 없어요.',
-    col: { delivery: '배송', order: '주문', type: '종류', state: '수행 상태', rider: '라이더', mfc: '센터', createdAt: '생성', assignedAt: '배정', completedAt: '완료' },
-    noRider: '배정 전',
-    resumeRequested: '재개 요청',
-    next: '다음',
-    first: '처음으로',
-    back: '배송 찾기',
-    detailTitle: (id: string) => `배송 ${id}`,
-    execution: '수행(delivery-execution)',
-    dispatch: '배차(delivery-dispatch)',
-    dispatchFailed: '배차 정보를 불러오지 못했어요.',
-    dispatchNone: '배차 기록이 없어요.',
-    purpose: '목적',
-    orderNumber: '주문번호',
-    items: '주문 품목',
-    failure: '전달 실패',
-    failureReason: '사유',
-    decision: '판정',
-    custody: '상품 위치',
-    returnDelivery: '반납 배송',
-    attempts: '배차 시도',
-    attemptsCount: (n: number) => `${n}번`,
-    arrivalWindow: '도착 약속',
-    history: '수행 이력',
-    viewOnlyNote: '지금은 보기만 할 수 있어요. 배차 취소·전달 실패 확정은 다음 차례에 붙여요.',
-  },
-
   login: {
     title: '라이더 백오피스 로그인',
     mockAccounts: '목 계정으로 로그인(목 모드에는 Keycloak 이 없어요)',

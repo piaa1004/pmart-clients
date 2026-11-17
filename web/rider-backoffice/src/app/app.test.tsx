@@ -49,13 +49,13 @@ describe('로그인', () => {
   it('목 모드: 목 계정 버튼 → 티켓 교환 → 첫 메뉴(관제)', async () => {
     renderAt('/', null);
     await userEvent.click(await screen.findByRole('button', { name: '라이더 운영(RIDER_OPS)' }));
-    expect(await screen.findByRole('heading', { name: '라이더 관제' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: '라이더 대시보드' })).toBeInTheDocument();
   });
 
   it('세션이 없으면 로그인으로(돌아올 경로를 들고) — 로그인 뒤 그 메뉴', async () => {
     renderAt('/riders', null);
     await userEvent.click(await screen.findByRole('button', { name: '라이더 운영(RIDER_OPS)' }));
-    expect(await screen.findByRole('heading', { name: '라이더 찾기' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: '라이더 목록' })).toBeInTheDocument();
   });
 
   it('내 세션: 서버 세션의 app 이 rider-backoffice', async () => {
@@ -96,7 +96,7 @@ describe('세션 응답(sessions/current) — 토큰을 풀지 않는다', () =>
     expect(screen.queryByText('관제')).not.toBeInTheDocument();
     fail = false;
     await userEvent.click(screen.getByRole('button', { name: '다시 시도' }));
-    expect(await screen.findByRole('heading', { name: '라이더 관제' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: '라이더 대시보드' })).toBeInTheDocument();
   });
 });
 
@@ -104,7 +104,7 @@ describe('역할', () => {
   it('RIDER_OPS·OPERATOR_ADMIN 은 안내 없음', async () => {
     for (const token of [as.riderOps, as.admin]) {
       const view = renderAt('/control', token);
-      expect(await screen.findByRole('heading', { name: '라이더 관제' })).toBeInTheDocument();
+      expect(await screen.findByRole('heading', { name: '위치 모니터링' })).toBeInTheDocument();
       expect(screen.queryByRole('note')).not.toBeInTheDocument();
       view.unmount();
     }
@@ -113,21 +113,19 @@ describe('역할', () => {
   it('그 밖 역할(CS_AGENT)은 막지 않고 안내만 — 판정은 서버', async () => {
     renderAt('/control', as.cs);
     expect(await screen.findByRole('note')).toHaveTextContent('라이더 운영(RIDER_OPS) 권한이 없어요');
-    expect(screen.getByRole('heading', { name: '라이더 관제' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: '위치 모니터링' })).toBeInTheDocument();
   });
 });
 
-describe('메뉴 자리', () => {
-  it(`묶음 ${navGroups.length}개 · 메뉴 ${allMenus.length}개 — 만든 메뉴(배송 찾기·접수 건)는 화면, 나머지는 "화면 준비 중"`, async () => {
+describe('메뉴 구조', () => {
+  it(`묶음 ${navGroups.length}개 · 메뉴 ${allMenus.length}개가 왼쪽에, 위에는 지금 메뉴 위치와 운영자`, async () => {
     renderAt('/');
-    for (const g of ['관제', '라이더', '배송·배차', '지원센터']) expect(await screen.findByText(g)).toBeInTheDocument();
-    for (const name of ['라이더 관제', '라이더 찾기', '배송 찾기', '접수 건']) {
+    for (const g of ['라이더 운영', '배송·배차', '관제', '지원센터', '정산']) expect(await screen.findByText(g)).toBeInTheDocument();
+    for (const name of ['라이더 대시보드', '가입 승인', '라이더 목록', '제한 검토', '배송·배차 현황', '위치 모니터링', '도움요청', '접수 건', '수행료·정산']) {
       await userEvent.click(screen.getByRole('link', { name }));
-      expect(await screen.findByRole('heading', { name })).toBeInTheDocument();
-      const ready = allMenus.find((menu) => menu.segment === (name === '배송 찾기' ? 'deliveries' : name === '접수 건' ? 'cases' : ''))?.ready ?? false;
-      if (ready) expect(screen.queryByText('화면 준비 중')).not.toBeInTheDocument();
-      else expect(screen.getByText('화면 준비 중')).toBeInTheDocument();
+      expect(await screen.findByRole('heading', { name, level: 1 })).toBeInTheDocument();
+      expect(screen.getByTestId('page-title')).toHaveTextContent(name);
     }
-    expect(allMenus.filter((menu) => menu.ready).map((menu) => menu.segment)).toEqual(['deliveries', 'cases']);
+    expect(screen.getByTestId('operator')).toHaveTextContent('OP-rops-1');
   });
 });

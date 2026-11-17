@@ -3,7 +3,11 @@ import { http } from 'msw';
 import { API_BASE } from '../api/client';
 import { authHandlers } from './authHandlers';
 import { caseHandlers } from './caseHandlers';
+import { controlHandlers } from './controlHandlers';
 import { deliveryHandlers } from './deliveryHandlers';
+import { earningsHandlers } from './earningsHandlers';
+import { helpHandlers } from './helpHandlers';
+import { riderHandlers } from './riderHandlers';
 import { operator, unauthorized } from './support';
 
 /** 게이트웨이 공개 경로(계약 security: []) */
@@ -16,4 +20,4 @@ const gateway = http.all(`${API_BASE}/*`, ({ request }) => {
   return operator(request) ? undefined : unauthorized();
 });
 
-export const handlers = [gateway, ...authHandlers, ...caseHandlers, ...deliveryHandlers];
+export const handlers = [gateway, ...authHandlers, ...caseHandlers, ...deliveryHandlers, ...riderHandlers, ...controlHandlers, ...helpHandlers, ...earningsHandlers];
