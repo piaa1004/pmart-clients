@@ -129,10 +129,11 @@ base class MockDeliveryRepository
   static String qrFor(String packageId, {int version = 1}) =>
       'PKG:$packageId:$version';
 
-  /// 목 포장 라벨에 QR 과 함께 찍힌 숫자(스캔이 안 될 때 입력). 계약에 아직 없다(백엔드 요청 중).
+  /// 목 포장 라벨에 QR 과 함께 찍힌 숫자(`Package.handoverCode`). 새 포장은 4자리,
+  /// pkg-2 는 예전 6자리 포장(서버 0.23.0 전 LAN 과 같은 모양)을 시험한다.
   static const labelNumbers = <String, String>{
     'pkg-1': '1001',
-    'pkg-2': '1002',
+    'pkg-2': '100200',
     'pkg-3': '1003',
     'pkg-4': '1004',
     'pkg-5': '1005',
@@ -140,14 +141,8 @@ base class MockDeliveryRepository
     'pkg-x': '1099',
   };
 
-  /// 라벨 숫자 → QR 원문. 모르는 숫자는 null.
-  static String? qrForLabelNumber(String digits) {
-    final pkg = labelNumbers.entries
-        .where((e) => e.value == digits.trim())
-        .firstOrNull
-        ?.key;
-    return pkg == null ? null : qrFor(pkg);
-  }
+  /// 라벨 숫자 틀린 횟수(라이더·배송별 — 서버와 같게 5번이면 잠김).
+  final _codeFails = <String, int>{};
 
   /// 끝난 배송(라이더가 더 맡고 있지 않음) — 목 제안의 최대 3건 계산에 쓴다.
   bool isFinished(String deliveryId) =>
@@ -294,11 +289,81 @@ base class MockDeliveryRepository
     } else {
       final auth = 'hoa-${++_seq}';
       p['fence'] = auth;
-      step = HandoverAuthorized(authorizationId: auth, fenceVersion: 1);
+      step = HandoverAuthorized(
+        authorizationId: auth,
+        fenceVersion: 1,
+        packageId: packageId,
+      );
     }
     _results[key.value] = step;
     return step;
   }
+
+  /// 서버(`authorizeHandoverByCode`)와 같게: 모르는 배송 DELIVERY_MISMATCH, 그 배송의 밀봉 포장에 같은 숫자가
+  /// 없으면 MISMATCH(남은 횟수), 5번째에 잠김(맞는 숫자도 거절), 둘 이상이면 AMBIGUOUS, 하나면 QR 과 같은 허가.
+  @override
+  Future<HandoverStep> authorizeByCode({
+    required String riderId,
+    required String deliveryId,
+    required String handoverCode,
+    required IdempotencyKey key,
+  }) async {
+    await _wait();
+    codeKeys.add(key.value);
+    final previous = _results[key.value];
+    if (previous != null) return previous;
+    final delivery = _deliveries[deliveryId];
+    if (delivery == null) {
+      return const HandoverRejected(HandoverProblemCode.deliveryMismatch);
+    }
+    final failKey = '$riderId/$deliveryId';
+    final fails = _codeFails[failKey] ?? 0;
+    final HandoverStep step;
+    if (fails >= HandoverCode.maxAttempts) {
+      step = const HandoverRejected(HandoverCode.locked);
+    } else {
+      final matches = [
+        for (final p in (delivery['packageIds']! as List).cast<String>())
+          if (labelNumbers[p] == handoverCode &&
+              _packages[p]?['state'] == 'SEALED')
+            p,
+      ];
+      if (matches.isEmpty) {
+        final now = fails + 1;
+        _codeFails[failKey] = now;
+        step = now >= HandoverCode.maxAttempts
+            ? const HandoverRejected(HandoverCode.locked)
+            : HandoverRejected(
+                HandoverCode.mismatch,
+                attemptsLeft: HandoverCode.maxAttempts - now,
+              );
+      } else if (matches.length > 1) {
+        step = const HandoverRejected(HandoverCode.ambiguous);
+      } else {
+        // QR 을 찍은 것과 같은 허가(같은 키).
+        step = await authorize(
+          matches.single,
+          riderId: riderId,
+          deliveryId: deliveryId,
+          scannedCode: qrFor(matches.single),
+          key: key,
+        );
+      }
+    }
+    _results[key.value] = step;
+    if (codeLostReplies > 0) {
+      // 서버는 처리했지만 응답이 오지 않았다(같은 키로 다시 보내면 같은 결과).
+      codeLostReplies--;
+      return const HandoverUnknown();
+    }
+    return step;
+  }
+
+  /// 라벨 숫자 허가에 쓴 멱등 키(시험용 — 숫자는 남기지 않는다).
+  final codeKeys = <String>[];
+
+  /// 다음 N번의 라벨 숫자 허가는 처리하되 응답을 잃는다(결과 불명 시연).
+  int codeLostReplies = 0;
 
   @override
   Future<HandoverStep> commit(

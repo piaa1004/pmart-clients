@@ -186,10 +186,22 @@ class DeliveryFlowState {
     this.uploadFailed = false,
     this.contacts = const [],
     this.photo,
+    this.codeReject,
+    this.codeLocked = false,
+    this.codeChecking = false,
   });
 
   /// 마지막으로 찍은 사진(메모리에만 — 기사가 다시 찍기 전에 확인한다).
   final LocalPhoto? photo;
+
+  /// 라벨 숫자 입력이 거절된 사유(코드·남은 횟수). 숫자 자체는 두지 않는다.
+  final HandoverRejected? codeReject;
+
+  /// 라벨 숫자를 5번 틀려 이 배송의 숫자 입력이 잠겼다(QR 또는 센터 직원 확인).
+  final bool codeLocked;
+
+  /// 라벨 숫자 허가 결과를 모른다 — "다시 확인"은 같은 키로 다시 보낸다.
+  final bool codeChecking;
 
   final Map<String, PackageHandover> packages;
   final ScanVerdict? lastScan;
@@ -223,8 +235,14 @@ class DeliveryFlowState {
     List<ContactAttempt>? contacts,
     LocalPhoto? photo,
     bool clearPhotoRef = false,
+    HandoverRejected? Function()? codeReject,
+    bool? codeLocked,
+    bool? codeChecking,
   }) => DeliveryFlowState(
     photo: photo ?? this.photo,
+    codeReject: codeReject != null ? codeReject() : this.codeReject,
+    codeLocked: codeLocked ?? this.codeLocked,
+    codeChecking: codeChecking ?? this.codeChecking,
     packages: packages ?? this.packages,
     lastScan: lastScan ?? this.lastScan,
     lastRejectCode: lastRejectCode != null
@@ -300,9 +318,74 @@ class DeliveryFlowController extends Notifier<DeliveryFlowState> {
     } else {
       verdict = ScanVerdict.accepted;
     }
-    state = state.copyWith(lastScan: verdict, lastRejectCode: () => null);
+    state = state.copyWith(
+      lastScan: verdict,
+      lastRejectCode: () => null,
+      codeReject: () => null,
+    );
     if (verdict == ScanVerdict.accepted) await _handover(d, pkg!, code.trim());
     return verdict;
+  }
+
+  /// 결과를 모르는 라벨 숫자 허가(숫자·키). 다시 확인할 때 같은 키로 보낸다. 메모리에만 둔다.
+  ({String digits, IdempotencyKey key})? _pendingCode;
+
+  /// 라벨 숫자 입력(QR 이 안 찍힐 때). 숫자 → 허가를 받으면 그 뒤로는 QR 과 같다(확정·판정 조회).
+  /// 새로 입력할 때마다 새 키, 결과를 모를 때는 같은 키로만 다시 보낸다. 형식(4·6자리)은 화면이 먼저 거른다.
+  Future<void> enterCode(DeliveryView d, String digits) async {
+    if (state.codeLocked || !HandoverCode.isValid(digits)) return;
+    _pendingCode = (digits: digits, key: IdempotencyKey.generate());
+    await _authorizeCode(d);
+  }
+
+  /// "다시 확인": 결과를 모르는 숫자 허가를 같은 키로 다시 보낸다(새 허가를 만들지 않는다).
+  Future<void> retryCode(DeliveryView d) async {
+    if (_pendingCode == null || state.codeLocked) return;
+    await _authorizeCode(d);
+  }
+
+  Future<void> _authorizeCode(DeliveryView d) async {
+    final pending = _pendingCode!;
+    state = state.copyWith(
+      lastScan: ScanVerdict.accepted,
+      lastRejectCode: () => null,
+      codeReject: () => null,
+      codeChecking: false,
+    );
+    HandoverStep step = const HandoverUnknown();
+    for (var i = 0; i < 3 && step is HandoverUnknown; i++) {
+      step = await _handovers.authorizeByCode(
+        riderId: ref.read(currentRiderIdProvider),
+        deliveryId: d.deliveryId,
+        handoverCode: pending.digits,
+        key: pending.key,
+      );
+    }
+    if (!ref.mounted) return;
+    switch (step) {
+      case HandoverAuthorized(packageId: final pkg?):
+        _pendingCode = null;
+        final phase = state.phaseOf(pkg).phase;
+        if (phase == HandoverPhase.handedOver) {
+          state = state.copyWith(lastScan: ScanVerdict.duplicate);
+          return;
+        }
+        if (phase == HandoverPhase.authorizing ||
+            phase == HandoverPhase.committing) {
+          return; // 이미 진행 중인 인계(같은 허가)를 두 번 확정하지 않는다.
+        }
+        _auths[pkg] = step;
+        await _commit(pkg);
+      case final HandoverRejected rejected:
+        _pendingCode = null;
+        state = state.copyWith(
+          codeReject: () => rejected,
+          codeLocked: rejected.code == HandoverCode.locked,
+        );
+      default:
+        // 허가 여부를 모른다(포장도 모름). 같은 키로 다시 확인한다.
+        state = state.copyWith(codeChecking: true);
+    }
   }
 
   Future<void> _handover(DeliveryView d, String pkg, String code) async {

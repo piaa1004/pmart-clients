@@ -192,6 +192,16 @@ abstract interface class HandoverRepository {
     required IdempotencyKey key,
   });
 
+  /// 라벨 숫자로 인계 허가(QR 이 안 찍힐 때). 성공하면 [HandoverAuthorized.packageId] 가 있고,
+  /// 그 뒤로는 QR 과 같이 [commit]·[resolution] 을 부른다. 결과를 모르면 같은 [key] 로 다시 보낸다.
+  /// 숫자는 로그에 남기지 않는다.
+  Future<HandoverStep> authorizeByCode({
+    required String riderId,
+    required String deliveryId,
+    required String handoverCode,
+    required IdempotencyKey key,
+  });
+
   Future<HandoverStep> commit(
     String packageId, {
     required String authorizationId,
@@ -593,6 +603,38 @@ final class ApiHandoverRepository implements HandoverRepository {
     return HandoverAuthorized(
       authorizationId: a!.handoverAuthorizationId!,
       fenceVersion: a.fenceVersion!,
+      packageId: a.packageId ?? packageId,
+    );
+  });
+
+  @override
+  Future<HandoverStep> authorizeByCode({
+    required String riderId,
+    required String deliveryId,
+    required String handoverCode,
+    required IdempotencyKey key,
+  }) => _step(() async {
+    final res = await _handovers.authorizeHandoverByCode(
+      idempotencyKey: key.value,
+      xSourceSystem: sourceSystem,
+      authorizeHandoverByCodeRequest: mf.AuthorizeHandoverByCodeRequest(
+        riderId: riderId,
+        deliveryId: deliveryId,
+        handoverCode: handoverCode,
+      ),
+      extra: commandOptions(key).extra,
+    );
+    final a = res.data;
+    // 포장을 모르면 확정할 수 없다 — 같은 키로 다시 물어 같은 허가를 받는다.
+    if (a?.handoverAuthorizationId == null ||
+        a?.fenceVersion == null ||
+        a?.packageId == null) {
+      return const HandoverUnknown();
+    }
+    return HandoverAuthorized(
+      authorizationId: a!.handoverAuthorizationId!,
+      fenceVersion: a.fenceVersion!,
+      packageId: a.packageId,
     );
   });
 
@@ -638,7 +680,10 @@ final class ApiHandoverRepository implements HandoverRepository {
           f.problem.retryable) {
         return const HandoverUnknown();
       }
-      return HandoverRejected(f.problem.code);
+      return HandoverRejected(
+        f.problem.code,
+        attemptsLeft: handoverCodeAttemptsLeftOf(f),
+      );
     }
   }
 
@@ -818,6 +863,17 @@ HelpState helpStateFromWire(String? w) => switch (w) {
   'IN_PROGRESS' => HelpState.inProgress,
   'RESOLVED' => HelpState.resolved,
   _ => HelpState.unknown,
+};
+
+/// 포장 라벨 숫자가 틀렸을 때 남은 횟수(409 HANDOVER_CODE_MISMATCH 의 details `attemptsLeft`, 0.23.0). 없으면 null.
+int? handoverCodeAttemptsLeftOf(PmartFailure f) => switch (f) {
+  ProblemFailure(:final problem) when problem.code == HandoverCode.mismatch =>
+    problem.details
+        .where((d) => d.field == HandoverCode.attemptsLeftField)
+        .map((d) => int.tryParse(d.reason ?? ''))
+        .nonNulls
+        .firstOrNull,
+  _ => null,
 };
 
 /// 반납 인증번호가 틀렸을 때 남은 횟수(422 RETURN_HANDOVER_CODE_MISMATCH 의 details `attemptsLeft`). 없으면 null.

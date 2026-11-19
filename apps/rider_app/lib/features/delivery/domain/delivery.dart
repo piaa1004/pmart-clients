@@ -274,10 +274,14 @@ final class HandoverAuthorized extends HandoverStep {
   const HandoverAuthorized({
     required this.authorizationId,
     required this.fenceVersion,
+    this.packageId,
   });
 
   final String authorizationId;
   final int fenceVersion;
+
+  /// 허가받은 포장. 라벨 숫자로 허가받을 때는 서버가 알려 준다(QR 은 이미 안다).
+  final String? packageId;
 }
 
 final class HandoverCommitted extends HandoverStep {
@@ -287,9 +291,12 @@ final class HandoverCommitted extends HandoverStep {
 }
 
 final class HandoverRejected extends HandoverStep {
-  const HandoverRejected(this.code);
+  const HandoverRejected(this.code, {this.attemptsLeft});
 
   final String code;
+
+  /// 라벨 숫자를 틀렸을 때 서버가 알려 준 남은 횟수(details `attemptsLeft`). 없으면 null.
+  final int? attemptsLeft;
 }
 
 final class HandoverUnknown extends HandoverStep {
@@ -381,6 +388,31 @@ final class ReturnAttempts {
       _left[deliveryId] = left;
     }
   }
+}
+
+/// 포장 라벨 숫자로 인계 허가(mfc-fulfillment `POST /packages/handover-code-authorizations`, 0.13.0 F-8).
+/// 숫자 → 허가를 받은 뒤로는 QR 과 같다(확정·판정 조회는 응답의 packageId 로).
+/// 0.23.0(아직 머지 전)의 4자리·잠김·남은 횟수는 생성 enum 에 기대지 않고 문자열 코드로 받는다.
+abstract final class HandoverCode {
+  /// 4자리(새 포장) 또는 6자리(예전 포장).
+  static final pattern = RegExp(r'^([0-9]{4}|[0-9]{6})$');
+
+  static bool isValid(String digits) => pattern.hasMatch(digits);
+
+  /// 잠기기까지 틀릴 수 있는 횟수(같은 라이더·배송).
+  static const maxAttempts = 5;
+
+  /// 409 — 그 배송의 출고에 숫자가 같은 밀봉 포장이 없음(0.23.0 부터 details `attemptsLeft`).
+  static const mismatch = 'HANDOVER_CODE_MISMATCH';
+
+  /// 409 — 같은 숫자 포장이 둘 이상(QR 로).
+  static const ambiguous = 'HANDOVER_CODE_AMBIGUOUS';
+
+  /// 409 — 5번 틀려 잠김(0.23.0). QR 을 찍거나 센터 직원에게 확인받는다.
+  static const locked = 'HANDOVER_CODE_LOCKED';
+
+  /// details 의 남은 횟수 필드 이름.
+  static const attemptsLeftField = 'attemptsLeft';
 }
 
 abstract final class HandoverProblemCode {
