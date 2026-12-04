@@ -723,6 +723,7 @@ class PutawayScreen extends ConsumerWidget {
                     location: s.to ?? t.locationCode,
                     qty: t.remainingQty,
                     issues: const [
+                      FieldIssue.expired,
                       FieldIssue.targetUnusable,
                       FieldIssue.sourceShort,
                       FieldIssue.damaged,

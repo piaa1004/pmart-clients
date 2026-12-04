@@ -34,6 +34,24 @@ interface CreateBody {
 }
 
 export const moveHandlers = [
+  // 현장 문제 보고 목록(mfc-inbound 0.15.0 GET /task-exceptions) — 작업 내역 화면. 보고 시각 [from, to) 로 거른다
+  http.get(`${API_BASE}/task-exceptions`, ({ request }) => {
+    if (!operator(request)) return unauthorized();
+    const q = new URL(request.url).searchParams;
+    const mfcId = q.get('mfcId') ?? '';
+    if (!canAccess(request, mfcId)) return problem(403, 'FORBIDDEN');
+    const from = q.get('from') ?? '';
+    const to = q.get('to') ?? '9999';
+    const all = [
+      {
+        exceptionId: 'EXC-1', mfcId: 'MFC-BJG-01', targetType: 'PUTAWAY', targetId: 'INB-T-2', sku: 'SKU-MILK-1', lotId: 'LOT-OLD', reason: 'SPOILED',
+        qty: null, locationCode: null, note: '소비기한 지남(PDA)', evidenceRef: null, reportedBy: 'OP-wkr-1', reportedAt: '2026-11-17T01:05:00.000Z',
+        applyStatus: 'APPLIED', inventoryCommitId: 'IC-1', rejectReason: null, quarantineTaskId: 'TSK-QM-1',
+      },
+    ];
+    const items = all.filter((e) => e.mfcId === mfcId && e.reportedAt >= from && e.reportedAt < to);
+    return HttpResponse.json({ items, nextCursor: null });
+  }),
   http.get(`${API_BASE}/move-orders`, ({ request }) => {
     if (!operator(request)) return unauthorized();
     const q = new URL(request.url).searchParams;

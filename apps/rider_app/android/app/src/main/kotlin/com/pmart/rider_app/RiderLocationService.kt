@@ -226,9 +226,12 @@ class RiderLocationService : Service() {
         val url = baseUrl ?: return
         val token = accessToken ?: return
         if (pending == null) {
+            // 한 묶음은 계약 LocationBatch.points maxItems(200) 이하 — 넘으면 묶음 전체가 400 이 되어 끝없이 막혔다(2026-12-04)
             val points = synchronized(buffer) {
                 if (buffer.isEmpty()) return
-                JSONArray(buffer.toList()).also { buffer.clear() }
+                val n = minOf(buffer.size, MAX_BATCH)
+                val head = buffer.subList(0, n)
+                JSONArray(head.toList()).also { head.clear() }
             }
             pending = points
             pendingKey = UUID.randomUUID().toString()
@@ -247,7 +250,12 @@ class RiderLocationService : Service() {
                         pendingKey = null
                     }
                     code == 401 && sending -> tokenExpired()
-                    // 그 밖(네트워크·5xx·4xx)은 같은 키로 다음 간격에 다시
+                    // 다시 보내도 같은 답인 거절(형식·크기·키 충돌) — 그 묶음은 버리고 다음 점부터(2026-12-04)
+                    code in PERMANENT_REJECTIONS -> {
+                        pending = null
+                        pendingKey = null
+                    }
+                    // 그 밖(네트워크·5xx·429 등)은 같은 키로 다음 간격에 다시
                 }
             }
         }
@@ -351,6 +359,8 @@ class RiderLocationService : Service() {
         private const val LOCATION_MS = 5_000L
         private const val FLUSH_MS = 10_000L
         private const val MAX_BUFFER = 720 // 5초 간격 약 1시간
+        private const val MAX_BATCH = 200 // 계약 delivery-tracking LocationBatch.points maxItems
+        private val PERMANENT_REJECTIONS = setOf(400, 409, 413, 422)
 
         private fun iso(millis: Long): String =
             SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", Locale.ROOT)

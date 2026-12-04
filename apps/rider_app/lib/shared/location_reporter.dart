@@ -96,6 +96,29 @@ final locationReporterProvider = NotifierProvider<LocationReporter, bool>(
   LocationReporter.new,
 );
 
+/// 한 번에 올리는 점 수 상한 — 계약 delivery-tracking `LocationBatch.points` maxItems.
+const maxLocationBatch = 200;
+
+/// 못 보낸 점을 모아 두는 상한(5초 간격 약 1시간 — 안드로이드 RiderLocationService MAX_BUFFER 와 같음).
+const maxLocationBuffer = 720;
+
+/// 같은 묶음을 다시 보내도 같은 답인 거절 — 묶음을 버린다.
+bool isPermanentLocationRejection(PmartFailure f) => switch (f) {
+  ProblemFailure(:final problem) => const {
+    400,
+    409,
+    413,
+    422,
+  }.contains(problem.status),
+  UnexpectedResponseFailure(:final httpStatus) => const {
+    400,
+    409,
+    413,
+    422,
+  }.contains(httpStatus),
+  _ => false,
+};
+
 /// 운행 중·배달 중에 위치를 모아 일정 간격으로 올린다. 상태 = 보내는 중인지.
 ///
 /// 보내는 동안은 Android 상시 알림(위치 포그라운드 서비스)을 띄워 앱을 내려도 계속 보낸다
@@ -184,11 +207,17 @@ class LocationReporter extends Notifier<bool> {
       _backgroundStarted = true;
     }
     _sub = source.watch().listen(
-      (p) => _buffer.add((
-        lat: p.lat,
-        lng: p.lng,
-        recordedAt: DateTime.now().toUtc(),
-      )),
+      (p) {
+        _buffer.add((
+          lat: p.lat,
+          lng: p.lng,
+          recordedAt: DateTime.now().toUtc(),
+        ));
+        // 오래 못 보내도 메모리가 끝없이 늘지 않게(가장 오래된 것부터 버림 — 안드로이드 서비스 MAX_BUFFER 와 같은 값)
+        if (_buffer.length > maxLocationBuffer) {
+          _buffer.removeRange(0, _buffer.length - maxLocationBuffer);
+        }
+      },
       // 권한이 아직 없으면 위치 스트림이 오류로 끝난다 — 권한을 받으면 retryAfterPermission 이 다시 구독한다.
       onError: (Object _) => _backgroundStarted = false,
     );
@@ -208,11 +237,18 @@ class LocationReporter extends Notifier<bool> {
   }
 
   /// 모인 점을 보낸다. 보내지 못한 묶음은 같은 키로 다음에 다시 보낸다.
+  ///
+  /// (2026-12-04) 한 묶음은 계약 `LocationBatch.points` maxItems 200 이하로 자른다 — 통신이 끊긴 동안 200개 넘게 쌓이면
+  /// 묶음 전체가 400 이 되고, 같은 묶음을 같은 키로 끝없이 다시 보내 새 위치까지 막혔다(관제 "끊김"). 서버가 묶음 자체를
+  /// 거절하면(400·409·413·422 — 다시 보내도 같은 답) 그 묶음은 버리고 다음 점부터 보낸다. 통신·5xx·401·429 는 그대로 다시.
   Future<void> flush() async {
     if (_pending == null) {
       if (_buffer.isEmpty) return;
-      _pending = List.of(_buffer);
-      _buffer.clear();
+      final n = _buffer.length < maxLocationBatch
+          ? _buffer.length
+          : maxLocationBatch;
+      _pending = List.of(_buffer.take(n));
+      _buffer.removeRange(0, n);
       _pendingKey = IdempotencyKey.generate();
     }
     try {
@@ -223,8 +259,12 @@ class LocationReporter extends Notifier<bool> {
       _pendingKey = null;
       // 갱신된 토큰을 서비스에 건넨다(앱을 닫으면 이 토큰으로 이어 보낸다)
       unawaited(_background?.syncToken());
-    } on PmartFailure {
-      // 다음 간격에 같은 키로 다시 보낸다.
+    } on PmartFailure catch (f) {
+      if (isPermanentLocationRejection(f)) {
+        _pending = null;
+        _pendingKey = null;
+      }
+      // 그 밖은 다음 간격에 같은 키로 다시 보낸다.
     }
   }
 

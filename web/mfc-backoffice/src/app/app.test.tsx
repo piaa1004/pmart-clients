@@ -197,17 +197,17 @@ describe('역할', () => {
 });
 
 describe('메뉴', () => {
-  it('묶음 4개(업무 흐름 — 2026-11-21) · 메뉴 18개가 모두 보이고 센터 주소 아래로 간다', async () => {
+  it('묶음 4개(업무 흐름 — 2026-11-21) · 메뉴 19개(작업 내역 2026-12-04)가 모두 보이고 센터 주소 아래로 간다', async () => {
     renderAt('/');
     await screen.findByRole('heading', { name: '오늘 센터 현황' });
     // 묶음 제목(레퍼런스처럼 업무 흐름 — 실시간 관제·출고 운영·입고·재고·인력·센터)
     const menu = screen.getByRole('navigation', { name: '메뉴' });
     for (const group of ['실시간 관제', '출고 운영', '입고·재고', '인력·센터']) expect(within(menu).getByText(group, { selector: '[data-group-label]' })).toBeInTheDocument();
-    expect(allMenus).toHaveLength(18);
+    expect(allMenus).toHaveLength(19);
     // 배차 지연·실패는 2026-11-27 부터 배송 현황 > 배송 문제 탭 — 메뉴에서는 감춤(주소는 그대로)
     expect(within(menu).queryByRole('link', { name: '배차 지연' })).toBeNull();
     expect(within(menu).queryByRole('link', { name: '배차 실패' })).toBeNull();
-    for (const label of ['홈', '센터 대시보드', '센터 도면', '작업자 목록', '배정', '작업 현황', '이동·보충', '입고', '재고', '상품 관리', '품질', '위치(칸)', '운영 제한', '포장 인계', '배송 현황', '반납 인증번호']) {
+    for (const label of ['홈', '센터 대시보드', '센터 도면', '작업자 목록', '작업 내역', '배정', '작업 현황', '이동·보충', '입고', '재고', '상품 관리', '품질', '위치(칸)', '운영 제한', '포장 인계', '배송 현황', '반납 인증번호']) {
       // 작업 현황 옆에는 늦음·막힘 수 배지가 붙을 수 있다
       const link = screen.getByRole('link', { name: (name) => name === label || (label === '작업 현황' && /^작업 현황 \d+\+?$/.test(name)) });
       expect(link.getAttribute('href')).toMatch(/^\/c\/MFC-BJG-01\//);

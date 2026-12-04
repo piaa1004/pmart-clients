@@ -176,6 +176,14 @@ export const navGroups: readonly MenuGroup[] = [
         apiMissing: [],
       },
       {
+        // 2026-12-04 사용자 "전체적인 작업내역을 볼 수 있는 게 부족해" — 작업자별 업무 내역을 센터 전체로 모음 + PDA 문제 보고 목록
+        key: 'workLog',
+        segment: 'work-log',
+        ready: true,
+        apiReady: ['작업자별 그날 업무 내역(모아 보기)', '현장 문제 보고 목록'],
+        apiMissing: [],
+      },
+      {
         key: 'restrictions',
         segment: 'restrictions',
         ready: true,

@@ -186,6 +186,7 @@ export const messages = {
     quality: '품질',
     locations: '위치(칸)',
     restrictions: '운영 제한',
+    workLog: '작업 내역',
     packingHandover: '포장 인계',
     deliveries: '배송 현황',
     dispatchFailures: '배차 실패',
@@ -1777,6 +1778,23 @@ export const messages = {
     goTo: (p: number) => `${p}쪽`,
     range: (from: number, to: number, total: number, unit = '명') => `${total}${unit} 중 ${from}–${to}`,
     none: (unit = '명') => `0${unit}`,
+  },
+
+  /** 센터 작업 내역(2026-12-04 사용자 — 전체 작업 내역·문제 보고) */
+  workLog: {
+    intro: '그날 센터에서 처리한 일을 작업자 모두 모아 시각 순으로 봐요. 문제 보고는 PDA "문제 보고"(적치·이동·보충)예요.',
+    tabs: { all: '처리 내역', exceptions: '문제 보고' },
+    byWorker: '작업자별',
+    timeline: (n: number) => `처리 내역 ${n}건`,
+    allWorkers: '작업자 전체',
+    allTypes: '종류 전체',
+    loading: (done: number, all: number) => `작업자 내역 읽는 중 ${done}/${all}`,
+    workerFailed: (names: string) => `이 작업자의 내역은 읽지 못했어요 — 빠졌을 수 있어요: ${names}`,
+    exceptionsEmpty: '이 날 들어온 문제 보고가 없어요.',
+    col: { worker: '작업자', rejected: '거절', reporter: '보고자', target: '대상', reason: '사유', location: '칸', apply: '재고 반영', quarantine: '격리 이동 작업', note: '메모' },
+    targetType: { PUTAWAY: '적치', MOVE: '이동', REPLENISH: '보충' } as Readonly<Record<string, string>>,
+    reason: { SHORT: '수량 부족·없음', DAMAGED: '파손', SPOILED: '변질·소비기한', BLOCKED: '칸 사용 불가' } as Readonly<Record<string, string>>,
+    apply: { RECORDED: '기록만', APPLIED: '반영', REJECTED: '거절', UNKNOWN_RESULT: '결과 모름' } as Readonly<Record<string, string>>,
   },
 
   /** 작업자 — mfc-capacity-service 0.14.0 workers */

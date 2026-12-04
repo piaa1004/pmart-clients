@@ -924,6 +924,8 @@
   "issueLocationBlocked": "칸에 갈 수 없어요",
   "issueDamaged": "파손된 물건이 있어요",
   "issueTemperature": "온도가 유지되지 않았어요",
+  "issueExpired": "소비기한이 지났거나 변질됐어요",
+  "issueFailed": "문제 보고를 보내지 못했어요 — 다시 눌러 주세요",
   "issueNoPath": "문제를 보낼 곳이 아직 없어요 — 관리자에게 직접 알려 주세요",
   "issueReported": "문제를 보고했어요. 관리자가 처리해요",
   "returnShelfScanItemOrShelf": "상품을 하나씩 스캔 · 돌려놓을 선반 칸 스캔",

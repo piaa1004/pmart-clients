@@ -21,6 +21,7 @@ import { DashboardMenu } from '../features/dashboard/CenterDashboard';
 import { FloorMenu } from '../features/floor/FloorPage';
 import { QualityMenu } from '../features/quality/QualityPages';
 import { RestrictionsMenu } from '../features/restrictions/RestrictionPages';
+import { WorkLogMenu } from '../features/worklog/WorkLogPage';
 import { TasksMenu } from '../features/tasks/TaskPages';
 import { WorkersMenu } from '../features/workers/WorkerPages';
 import { PreparingPage } from '../features/menus/PreparingPage';
@@ -215,6 +216,7 @@ const menuPages: Partial<Record<MenuKey, ComponentType<{ readonly mfcId: string 
   products: ProductsMenu,
   quality: QualityMenu,
   restrictions: RestrictionsMenu,
+  workLog: WorkLogMenu,
 };
 
 function MenuPage({ menu, mfcId }: { readonly menu: MenuItem; readonly mfcId: string }) {
